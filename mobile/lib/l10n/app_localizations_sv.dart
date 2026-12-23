@@ -5901,16 +5901,10 @@ class AppLocalizationsSv extends AppLocalizations {
   String get s4sAiPromptChatSystem => 'Systemprompt för chatten';
 
   @override
-  String get s4sAiPromptCategorizerOpenai => 'Kategorisering (OpenAI)';
+  String get s4sAiPromptCategorize => 'Kategorisering';
 
   @override
-  String get s4sAiPromptCategorizerAnthropic => 'Kategorisering (Anthropic)';
-
-  @override
-  String get s4sAiPromptMerchantOpenai => 'Handlaridentifiering (OpenAI)';
-
-  @override
-  String get s4sAiPromptMerchantAnthropic => 'Handlaridentifiering (Anthropic)';
+  String get s4sAiPromptDetectMerchants => 'Handlaridentifiering';
 
   @override
   String get s4sAiPromptInsightDigIn => 'Meddelande för att gräva i en insikt';
@@ -6292,4 +6286,51 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get s4cErrorSetupFailed => 'Kontona kunde inte skapas. Försök igen.';
+
+  @override
+  String get accountTypeDepository => 'Bankkonto';
+
+  @override
+  String get accountTypeCreditCard => 'Kreditkort';
+
+  @override
+  String get accountTypeInvestment => 'Investering';
+
+  @override
+  String get accountTypeLoan => 'Lån';
+
+  @override
+  String get accountTypeProperty => 'Fastighet';
+
+  @override
+  String get accountTypeVehicle => 'Fordon';
+
+  @override
+  String get accountTypeCrypto => 'Krypto';
+
+  @override
+  String get accountTypeOtherAsset => 'Övrig tillgång';
+
+  @override
+  String get accountTypeOtherLiability => 'Övrig skuld';
+
+  @override
+  String get syncStatusPending => 'Väntar';
+
+  @override
+  String get syncStatusPendingSemantics =>
+      'Transaktionen väntar på synkronisering';
+
+  @override
+  String get syncStatusDeleting => 'Tas bort';
+
+  @override
+  String get syncStatusDeletingSemantics =>
+      'Transaktionen väntar på borttagning';
+
+  @override
+  String get syncStatusFailed => 'Misslyckades';
+
+  @override
+  String get syncStatusFailedSemantics => 'Synkroniseringen misslyckades';
 }

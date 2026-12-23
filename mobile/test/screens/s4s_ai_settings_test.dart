@@ -31,7 +31,7 @@ Map<String, dynamic> _settings({
             'format_risk_key': null,
           },
           {
-            'key': 'categorizer_openai',
+            'key': 'categorize_transactions',
             'value': formatRisk ? 'Categorize.' : null,
             'default': 'Return {"categorizations": []}',
             'custom': formatRisk,
@@ -150,7 +150,7 @@ void main() {
     expect(find.text('Clear category locks'), findsOneWidget);
     expect(find.text('Classifier settings'), findsOneWidget);
     expect(find.text('Chat system prompt'), findsOneWidget);
-    expect(find.text('Categorizer (OpenAI)'), findsOneWidget);
+    expect(find.text('Categorizer'), findsOneWidget);
     expect(find.text('Default'), findsNWidgets(2));
     await scrollTo(tester, find.text('By model'));
     expect(find.text(r'$0.0031'), findsOneWidget);
@@ -282,7 +282,7 @@ void main() {
       }),
     );
     expect(find.text('Custom'), findsOneWidget);
-    await tester.tap(find.text('Categorizer (OpenAI)'));
+    await tester.tap(find.text('Categorizer'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('aiPromptFormatRisk')), findsOneWidget);
@@ -304,7 +304,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(jsonDecode(patches.single.body), {
       'ai_settings': {
-        'prompts': {'categorizer_openai': ''},
+        'prompts': {'categorize_transactions': ''},
       },
     });
     expect(find.text('Prompt saved'), findsOneWidget);

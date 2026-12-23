@@ -41,7 +41,7 @@ class Api::V1::AiSettingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal true, chat["custom"]
     assert_equal @family.ai_prompt_default(:chat_system), chat["default"]
 
-    merchant = body["prompts"].find { |prompt| prompt["key"] == "merchant_openai" }
+    merchant = body["prompts"].find { |prompt| prompt["key"] == "detect_merchants" }
     assert_nil merchant["value"]
     assert_equal false, merchant["custom"]
     assert_equal "merchants", merchant["format_risk_key"]

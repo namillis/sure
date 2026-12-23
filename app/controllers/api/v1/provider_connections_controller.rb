@@ -5,7 +5,8 @@ class Api::V1::ProviderConnectionsController < Api::V1::BaseController
 
   def index
     @provider_connections = ProviderConnectionCatalog.with_reconnect_paths(
-      ProviderConnectionStatus.for_family(current_resource_owner.family), user: current_resource_owner
+      ProviderConnectionStatus.for_family(current_resource_owner.family, user: current_resource_owner),
+      user: current_resource_owner
     )
     render :index
   rescue StandardError => e
@@ -17,10 +18,4 @@ class Api::V1::ProviderConnectionsController < Api::V1::BaseController
       message: "An unexpected error occurred"
     }, status: :internal_server_error)
   end
-
-  private
-
-    def ensure_read_scope
-      authorize_scope!(:read)
-    end
 end

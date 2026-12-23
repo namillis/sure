@@ -47,7 +47,7 @@ class AiPrompt {
     this.formatRiskKey,
   });
 
-  /// `chat_system`, `categorizer_openai`, … (`Family::AiPromptable::KEYS`).
+  /// `chat_system`, `categorize_transactions`, … (`Family::AiPromptable::KEYS`).
   final String key;
 
   /// The override, or null when the default is used.

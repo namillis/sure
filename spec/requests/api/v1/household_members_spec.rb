@@ -13,8 +13,8 @@ RSpec.describe 'API V1 Household Members (Sure+)', type: :request do
       first_name: 'Ada',
       last_name: 'Admin',
       role: 'admin',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 

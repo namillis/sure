@@ -37,7 +37,8 @@ Map<String, dynamic> _att(String id, {String type = 'image/png'}) => {
       'url': 'https://money.example.com/api/v1/attachments/$id',
     };
 
-Transaction _txn(List<Map<String, dynamic>> attachments) => Transaction.fromJson({
+Transaction _txn(List<Map<String, dynamic>> attachments) =>
+    Transaction.fromJson({
       'id': 'txn_1',
       'name': 'Lunch',
       'date': '2026-11-06',
@@ -70,7 +71,11 @@ Future<_Harness> _pump(
     h.requests.add(request);
     if (request.method == 'POST') {
       return h.onUpload?.call(request) ??
-          http.Response(jsonEncode(_att('att_new', type: 'image/jpeg')), 201);
+          http.Response(
+              jsonEncode({
+                'attachments': [_att('att_new', type: 'image/jpeg')],
+              }),
+              200);
     }
     if (request.method == 'DELETE') {
       return h.onDelete?.call(request) ?? http.Response('', 204);
@@ -166,8 +171,8 @@ void main() {
   });
 
   testWidgets('choose photo uploads a JPEG and shows it', (tester) async {
-    final h = await _pump(tester,
-        picked: PickedFileData.bytes('IMG_1.HEIC', _jpeg));
+    final h =
+        await _pump(tester, picked: PickedFileData.bytes('IMG_1.HEIC', _jpeg));
     await tester.tap(find.byKey(const ValueKey('receipt-add')));
     await tester.pumpAndSettle();
     expect(find.text('Take photo'), findsOneWidget);
@@ -207,7 +212,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Choose file'));
     await tester.pumpAndSettle();
-    expect(find.text('Only JPEG, PNG, GIF, WebP and PDF files can be attached.'),
+    expect(
+        find.text('Only JPEG, PNG, GIF, WebP and PDF files can be attached.'),
         findsOneWidget);
     expect(_writes(h), isEmpty);
   });

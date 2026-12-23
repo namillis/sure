@@ -12,10 +12,11 @@ import 'form_sheet_fields.dart';
 import 'profile_options.dart';
 import 'settings_links.dart';
 
-/// The languages a user can pick for themselves: the two the app ships.
+/// The languages a user can pick for themselves: the ones the app ships.
 /// Labels as the web's language_options writes them.
 const List<ProfileOption> kProfileUserLocales = [
   ('en', 'English (en)'),
+  ('fr', 'French (fr)'),
   ('sv', 'Swedish (sv)'),
 ];
 

@@ -5865,16 +5865,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get s4sAiPromptChatSystem => 'Chat system prompt';
 
   @override
-  String get s4sAiPromptCategorizerOpenai => 'Categorizer (OpenAI)';
+  String get s4sAiPromptCategorize => 'Categorizer';
 
   @override
-  String get s4sAiPromptCategorizerAnthropic => 'Categorizer (Anthropic)';
-
-  @override
-  String get s4sAiPromptMerchantOpenai => 'Merchant detector (OpenAI)';
-
-  @override
-  String get s4sAiPromptMerchantAnthropic => 'Merchant detector (Anthropic)';
+  String get s4sAiPromptDetectMerchants => 'Merchant detector';
 
   @override
   String get s4sAiPromptInsightDigIn => 'Insight dig-in message';
@@ -6252,4 +6246,49 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get s4cErrorSetupFailed =>
       'The accounts couldn\'t be created. Try again.';
+
+  @override
+  String get accountTypeDepository => 'Bank Account';
+
+  @override
+  String get accountTypeCreditCard => 'Credit Card';
+
+  @override
+  String get accountTypeInvestment => 'Investment';
+
+  @override
+  String get accountTypeLoan => 'Loan';
+
+  @override
+  String get accountTypeProperty => 'Property';
+
+  @override
+  String get accountTypeVehicle => 'Vehicle';
+
+  @override
+  String get accountTypeCrypto => 'Crypto';
+
+  @override
+  String get accountTypeOtherAsset => 'Other Asset';
+
+  @override
+  String get accountTypeOtherLiability => 'Other Liability';
+
+  @override
+  String get syncStatusPending => 'Pending';
+
+  @override
+  String get syncStatusPendingSemantics => 'Transaction pending sync';
+
+  @override
+  String get syncStatusDeleting => 'Deleting';
+
+  @override
+  String get syncStatusDeletingSemantics => 'Transaction pending deletion';
+
+  @override
+  String get syncStatusFailed => 'Failed';
+
+  @override
+  String get syncStatusFailedSemantics => 'Sync failed';
 }

@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
+import 'app_localizations_fr.dart';
 import 'app_localizations_sv.dart';
 
 // ignore_for_file: type=lint
@@ -95,6 +96,7 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
+    Locale('fr'),
     Locale('sv')
   ];
 
@@ -10088,29 +10090,17 @@ abstract class AppLocalizations {
   /// **'Chat system prompt'**
   String get s4sAiPromptChatSystem;
 
-  /// Prompt name: categorizer_openai.
+  /// Prompt name: categorize_transactions.
   ///
   /// In en, this message translates to:
-  /// **'Categorizer (OpenAI)'**
-  String get s4sAiPromptCategorizerOpenai;
+  /// **'Categorizer'**
+  String get s4sAiPromptCategorize;
 
-  /// Prompt name: categorizer_anthropic.
+  /// Prompt name: detect_merchants.
   ///
   /// In en, this message translates to:
-  /// **'Categorizer (Anthropic)'**
-  String get s4sAiPromptCategorizerAnthropic;
-
-  /// Prompt name: merchant_openai.
-  ///
-  /// In en, this message translates to:
-  /// **'Merchant detector (OpenAI)'**
-  String get s4sAiPromptMerchantOpenai;
-
-  /// Prompt name: merchant_anthropic.
-  ///
-  /// In en, this message translates to:
-  /// **'Merchant detector (Anthropic)'**
-  String get s4sAiPromptMerchantAnthropic;
+  /// **'Merchant detector'**
+  String get s4sAiPromptDetectMerchants;
 
   /// Prompt name: insight_dig_in.
   ///
@@ -10771,6 +10761,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The accounts couldn\'t be created. Try again.'**
   String get s4cErrorSetupFailed;
+
+  /// Display name for depository (bank) accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank Account'**
+  String get accountTypeDepository;
+
+  /// Display name for credit card accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit Card'**
+  String get accountTypeCreditCard;
+
+  /// Display name for investment accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Investment'**
+  String get accountTypeInvestment;
+
+  /// Display name for loan accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan'**
+  String get accountTypeLoan;
+
+  /// Display name for property accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Property'**
+  String get accountTypeProperty;
+
+  /// Display name for vehicle accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get accountTypeVehicle;
+
+  /// Display name for crypto accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Crypto'**
+  String get accountTypeCrypto;
+
+  /// Display name for other asset accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Asset'**
+  String get accountTypeOtherAsset;
+
+  /// Display name for other liability accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Liability'**
+  String get accountTypeOtherLiability;
+
+  /// Badge on a transaction waiting to be synced.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get syncStatusPending;
+
+  /// Screen-reader label for a transaction waiting to be synced.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction pending sync'**
+  String get syncStatusPendingSemantics;
+
+  /// Badge on a transaction waiting to be deleted on the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting'**
+  String get syncStatusDeleting;
+
+  /// Screen-reader label for a transaction waiting to be deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction pending deletion'**
+  String get syncStatusDeletingSemantics;
+
+  /// Badge on a transaction whose sync failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get syncStatusFailed;
+
+  /// Screen-reader label for a transaction whose sync failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed'**
+  String get syncStatusFailedSemantics;
 }
 
 class _AppLocalizationsDelegate
@@ -10784,7 +10864,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['en', 'sv'].contains(locale.languageCode);
+      <String>['en', 'fr', 'sv'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -10795,6 +10875,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   switch (locale.languageCode) {
     case 'en':
       return AppLocalizationsEn();
+    case 'fr':
+      return AppLocalizationsFr();
     case 'sv':
       return AppLocalizationsSv();
   }

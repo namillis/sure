@@ -17,6 +17,9 @@ class BinanceItem::AccountSetup
     item.name ||= I18n.t("binance_items.create.default_name")
 
     if item.save
+      # Binance assets are priced by the crypto provider. On a managed
+      # instance the operator chooses the providers, so it is left alone.
+      Onchain::SecurityResolver.enable_price_provider! if Rails.configuration.app_mode.self_hosted?
       item.set_binance_institution_defaults!
       item.sync_later
     end

@@ -82,7 +82,13 @@ class Api::V1::TransactionTransferMatchesController < Api::V1::BaseController
     if transfer
       return unless ensure_account_write_permission(transfer.unlink_permission_account_for(current_resource_owner))
 
-      transfer.with_lock { transfer.reject! }
+      begin
+        transfer.with_edit_lock { transfer.reject! }
+      rescue Transfer::Removed
+        return render_json({ error: "not_found", message: "The transfer was already removed" }, status: :not_found)
+      rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+        return render_json({ error: "conflict", message: "The transfer is being changed. Try again shortly." }, status: :conflict)
+      end
     else
       return unless ensure_account_write_permission(@entry.account)
 

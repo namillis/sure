@@ -18,8 +18,8 @@ RSpec.describe 'API V1 Transaction Transfer Matches', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-transfer-match-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 

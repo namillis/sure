@@ -8,7 +8,7 @@ RSpec.describe 'API V1 Account writes', type: :request do
   end
 
   let(:user) do
-    family.users.create!(email: 'api-user@example.com', password: 'password123', password_confirmation: 'password123')
+    family.users.create!(email: 'api-user@example.com', password: 'Password123!', password_confirmation: 'Password123!')
   end
 
   let(:api_key) do
@@ -178,7 +178,7 @@ RSpec.describe 'API V1 Account writes', type: :request do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:other_user) do
-          family.users.create!(email: 'owner@example.com', password: 'password123', password_confirmation: 'password123')
+          family.users.create!(email: 'owner@example.com', password: 'Password123!', password_confirmation: 'Password123!')
         end
         let(:id) do
           account = Account.create!(family: family, owner: other_user, name: 'Theirs', balance: 1, currency: 'USD', accountable: Depository.create!)

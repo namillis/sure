@@ -3,309 +3,259 @@
 require "test_helper"
 
 class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
-  include EntriesTestHelper
+  include ActiveJob::TestHelper
 
   setup do
-    @user = users(:family_admin)
-    @family = @user.family
-    @account = @family.accounts.first
-    @account.update!(owner: @user)
-    @transaction = create_transaction(account: @account, amount: 25, name: "Receipt").entryable
-
-    @user.api_keys.active.destroy_all
-    @api_key = create_key(@user, [ "read_write" ])
-    @read_only_api_key = create_key(@user, [ "read" ])
+    @transaction = transactions(:one)
+    @url = api_v1_transaction_attachments_path(@transaction)
+    @key = key_for(users(:family_admin))
   end
 
-  # CREATE
+  test "uploads originals and returns only attachment metadata in request order" do
+    post_files([ pdf, fixture_file_upload("profile_image.png", "image/png") ])
+    assert_response :ok
+    items = response.parsed_body.fetch("attachments")
+    assert_equal [ "application/pdf", "image/png" ], items.pluck("content_type")
+    attachment = @transaction.attachments.find(items.first.fetch("id"))
+    assert_equal "%PDF-1.4\nreceipt", attachment.download
+    assert_equal({ "id" => attachment.id, "filename" => "receipt.pdf", "content_type" => "application/pdf",
+                   "byte_size" => attachment.download.bytesize }, items.first)
+  end
 
-  test "uploads a file and returns the attachment" do
-    assert_difference -> { @transaction.attachments.count }, 1 do
-      post api_v1_transaction_attachments_url(@transaction),
-           params: { file: pdf_upload },
-           headers: api_headers(@api_key)
+  test "detects JPEG, GIF and WebP from bytes without trusting client labels" do
+    files = [ "\xFF\xD8\xFF\xE0".b, "GIF89a", "RIFF\x20\x00\x00\x00WEBPVP8 " ].map do |bytes|
+      Rack::Test::UploadedFile.new(StringIO.new(bytes), "application/octet-stream", true, original_filename: "photo")
     end
-    assert_response :created
-
-    body = JSON.parse(response.body)
-    attachment = @transaction.attachments.last
-    assert_equal attachment.id, body["id"]
-    assert_equal "receipt.pdf", body["filename"]
-    assert_equal "application/pdf", body["content_type"]
-    assert_equal attachment.byte_size, body["byte_size"]
-    assert_equal api_v1_attachment_url(attachment), body["url"]
+    post_files(files)
+    assert_response :ok
+    assert_equal %w[image/jpeg image/gif image/webp], response.parsed_body.fetch("attachments").pluck("content_type")
   end
 
-  test "rejects a disallowed content type" do
-    assert_no_difference -> { ActiveStorage::Attachment.count } do
-      post api_v1_transaction_attachments_url(@transaction),
-           params: { file: fixture_file_upload("test.txt", "text/plain") },
-           headers: api_headers(@api_key)
+  test "rolls back stored bytes and rows when a batch fails before commit" do
+    service = ActiveStorage::Blob.service
+    stored_keys = []
+    depth = Transaction.connection.open_transactions
+    service.expects(:upload).twice.with do |key, *_|
+      assert_equal depth, Transaction.connection.open_transactions
+      assert ActiveStorage::Blob.exists?(key: key), "Reserve the blob key before writing bytes"
+      stored_keys << key
+      true
+    end.returns(nil).then.raises(ActiveStorage::IntegrityError)
+    service.expects(:delete).twice.with { |key| stored_keys.delete(key) }
+
+    assert_no_difference("ActiveStorage::Blob.count") do
+      assert_raises(ActiveStorage::IntegrityError) { post_files([ pdf, pdf("other") ]) }
     end
-    assert_response :unprocessable_entity
-
-    body = JSON.parse(response.body)
-    assert_equal "validation_failed", body["error"]
-    assert_match "unsupported format", body["message"]
-    assert_kind_of Array, body["errors"]
+    assert_empty stored_keys
+    assert_empty @transaction.attachments
   end
 
-  test "rejects an oversized file" do
-    ActiveStorage::Blob.any_instance.stubs(:byte_size).returns(Transaction::MAX_ATTACHMENT_SIZE + 1)
+  test "a failed cleanup does not hide the upload error or stop other purges" do
+    service = ActiveStorage::Blob.service
+    service.expects(:upload).twice.returns(nil).then.raises(ActiveStorage::IntegrityError)
+    service.expects(:delete).times(3).raises(IOError).then.returns(nil).then.returns(nil)
 
-    assert_no_difference -> { ActiveStorage::Attachment.count } do
-      post api_v1_transaction_attachments_url(@transaction),
-           params: { file: pdf_upload },
-           headers: api_headers(@api_key)
+    existing = ActiveStorage::Blob.pluck(:id)
+    assert_enqueued_with(job: Transaction::DiscardAttachmentJob) do
+      assert_raises(ActiveStorage::IntegrityError) { post_files([ pdf, pdf("other") ]) }
     end
-    assert_response :unprocessable_entity
-    assert_match "too large", JSON.parse(response.body)["message"]
+    failed = ActiveStorage::Blob.where.not(id: existing).sole
+    perform_enqueued_jobs only: Transaction::DiscardAttachmentJob
+    assert_not ActiveStorage::Blob.exists?(failed.id)
+    assert_empty @transaction.attachments
   end
 
-  test "rejects HEIC like the web does" do
-    heic = Rack::Test::UploadedFile.new(StringIO.new("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic".b),
-                                        "image/heic", true, original_filename: "photo.heic")
-
-    assert_no_difference -> { ActiveStorage::Attachment.count } do
-      post api_v1_transaction_attachments_url(@transaction), params: { file: heic }, headers: api_headers(@api_key)
+  test "discards the staged copy when another request attaches the same bytes during upload" do
+    bytes = "%PDF-1.4\nreceipt"
+    winner = ActiveStorage::Blob.create_and_upload!(
+      io: StringIO.new(bytes), filename: "first.pdf", content_type: "application/pdf",
+      metadata: { "sha256" => Digest::SHA256.hexdigest(bytes) }
+    )
+    service = ActiveStorage::Blob.service
+    service.expects(:upload).with do |key, *_|
+      @transaction.attachments.attach(winner)
+      key != winner.key
     end
-    assert_response :unprocessable_entity
-    assert_match "image/heic", JSON.parse(response.body)["message"]
+    service.expects(:delete).with { |key| key != winner.key }
+
+    assert_no_difference("ActiveStorage::Blob.count") { post_files([ pdf ]) }
+    assert_response :ok
+    assert_equal [ winner.id ], @transaction.attachments.pluck(:blob_id)
+    assert_equal [ "first.pdf" ], response.parsed_body.fetch("attachments").pluck("filename")
   end
 
-  test "rejects an upload past the attachment limit" do
-    Transaction::MAX_ATTACHMENTS_PER_TRANSACTION.times { |i| attach_pdf(name: "file#{i}.pdf") }
-
-    assert_no_difference -> { @transaction.attachments.count } do
-      post api_v1_transaction_attachments_url(@transaction),
-           params: { file: pdf_upload },
-           headers: api_headers(@api_key)
+  test "legacy files without a digest stay separate from retryable uploads" do
+    @transaction.attachments.attach(io: StringIO.new("%PDF-1.4\nreceipt"), filename: "legacy.pdf", content_type: "application/pdf")
+    assert_difference("@transaction.attachments.count", 1) do
+      2.times do
+        post_files([ pdf ])
+        assert_response :ok
+      end
     end
+  end
+
+  test "queues the purge only after the transaction commits" do
+    post_files([ pdf ])
+    attachment = @transaction.attachments.first
+    assert_enqueued_with(job: ActiveStorage::PurgeJob, args: [ attachment.blob ]) do
+      Transaction.transaction(requires_new: true) do
+        assert_no_enqueued_jobs only: ActiveStorage::PurgeJob do
+          @transaction.purge_attachment(attachment)
+        end
+      end
+    end
+  end
+
+  test "a later web copy does not change the attachment returned on API retry" do
+    post_files([ pdf ])
+    assert_response :ok
+    original = response.parsed_body.fetch("attachments")
+
+    sign_in users(:family_admin)
+    travel 1.second do
+      post transaction_attachments_path(@transaction), params: { attachment: pdf("receipt", "web.pdf") }
+      assert_redirected_to transaction_path(@transaction)
+    end
+    assert_equal 2, @transaction.attachments.count
+
+    post_files([ pdf ])
+    assert_response :ok
+    assert_equal original, response.parsed_body.fetch("attachments")
+    assert_equal 2, @transaction.attachments.count
+  end
+
+  test "retries reuse the attachment even when renamed or mixed with new files" do
+    post_files([ pdf ])
+    assert_response :ok
+    original = response.parsed_body.fetch("attachments").first
+    assert_difference("ActiveStorage::Blob.count", 1) do
+      post_files([ pdf("new"), pdf("receipt", "renamed.pdf"), pdf("new") ])
+    end
+    assert_response :ok
+    items = response.parsed_body.fetch("attachments")
+    assert_equal 2, items.size
+    assert_equal original, items.last
+    assert_equal 2, @transaction.attachments.count
+  end
+
+  test "counts distinct files but bounds raw multipart work" do
+    post_files(10.times.map { |i| pdf(i.to_s) } + [ pdf("0") ])
+    assert_response :ok
+    assert_equal 10, response.parsed_body.fetch("attachments").size
+    assert_equal 10, @transaction.attachments.count
+
+    post_files(Array.new(20) { pdf("0") })
+    assert_response :ok
+    assert_equal 1, response.parsed_body.fetch("attachments").size
+
+    Marcel::MimeType.expects(:for).never
+    post_files(Array.new(21) { pdf("0") })
     assert_response :unprocessable_entity
-    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_match "20 files per request", response.parsed_body.fetch("message")
   end
 
-  test "rejects a request without a file" do
-    post api_v1_transaction_attachments_url(@transaction),
-         params: { file: "not a file" },
-         headers: api_headers(@api_key)
-    assert_response :unprocessable_entity
-    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  test "checks capacity after matching retries and never partially attaches" do
+    post_files(10.times.map { |i| pdf(i.to_s) })
+    assert_response :ok
+    original = response.parsed_body.fetch("attachments").first
+    post_files([ pdf("0") ])
+    assert_response :ok
+    assert_equal [ original ], response.parsed_body.fetch("attachments")
+    assert_no_difference("ActiveStorage::Blob.count") do
+      post_files([ pdf("0"), pdf("extra") ])
+      assert_response :unprocessable_entity
+    end
+    assert_equal 10, @transaction.attachments.count
   end
 
-  test "create requires authentication" do
-    post api_v1_transaction_attachments_url(@transaction), params: { file: pdf_upload }
-    assert_response :unauthorized
+  test "rejects missing, forged, empty, oversized and unsupported parts without storing the good file" do
+    empty = Rack::Test::UploadedFile.new(StringIO.new(""), "application/pdf", true, original_filename: "empty.pdf")
+    assert_no_difference("ActiveStorage::Blob.count") do
+      [ [], [ "signed-blob-id" ], [ pdf, empty ], [ pdf, fixture_file_upload("test.txt", "image/png") ],
+        [ pdf("a" * Transaction::MAX_ATTACHMENT_SIZE) ] ].each do |files|
+        post_files(files)
+        assert_response :unprocessable_entity
+        assert_equal "validation_failed", response.parsed_body.fetch("error")
+      end
+    end
+    assert_empty @transaction.attachments
   end
 
-  test "create requires a write scope" do
-    post api_v1_transaction_attachments_url(@transaction),
-         params: { file: pdf_upload },
-         headers: api_headers(@read_only_api_key)
+  test "deletes only the requested attachment and returns not found on a second delete" do
+    post_files([ pdf, pdf("other") ])
+    attachment = @transaction.attachments.first
+    assert_difference("@transaction.attachments.count", -1) do
+      delete "#{@url}/#{attachment.id}", headers: api_headers(@key)
+      assert_response :no_content
+    end
+    delete "#{@url}/#{attachment.id}", headers: api_headers(@key)
+    assert_response :not_found
+  end
+
+  test "cannot delete another transaction's attachment or use a malformed id" do
+    post_files([ pdf ])
+    id = @transaction.attachments.first.id
+    other = entries(:transfer_out).entryable
+    delete api_v1_transaction_attachment_path(other, id), headers: api_headers(@key)
+    assert_response :not_found
+    delete "#{@url}/invalid", headers: api_headers(@key)
+    assert_response :not_found
+    assert @transaction.attachments.exists?(id)
+  end
+
+  test "both actions require authentication and read_write scope" do
+    assert_writes_denied({}, :unauthorized)
+    @key.destroy!
+    assert_writes_denied(api_headers(key_for(users(:family_admin), "read")), :forbidden)
+  end
+
+  test "hides inaccessible transactions and refuses writes to read-only accounts" do
+    assert_writes_denied(api_headers(key_for(users(:empty))), :not_found)
+    headers = api_headers(key_for(users(:family_member)))
+    share = account_shares(:depository_shared_with_member)
+    share.update!(permission: "read_only")
+    assert_writes_denied(headers, :forbidden)
+    share.destroy!
+    assert_writes_denied(headers, :not_found)
+  end
+
+  test "read_write shares can upload but only full control can also delete" do
+    share = account_shares(:depository_shared_with_member)
+    share.update!(permission: "read_write")
+    @key = key_for(users(:family_member))
+    post_files([ pdf ])
+    assert_response :ok
+    path = "#{@url}/#{@transaction.attachments.first.id}"
+    delete path, headers: api_headers(@key)
     assert_response :forbidden
-  end
-
-  test "a read_write share can upload but a read_only share cannot" do
-    writer = shared_user("read_write")
-    post api_v1_transaction_attachments_url(@transaction),
-         params: { file: pdf_upload }, headers: api_headers(create_key(writer, [ "read_write" ]))
-    assert_response :created
-
-    viewer = shared_user("read_only")
-    post api_v1_transaction_attachments_url(@transaction),
-         params: { file: pdf_upload }, headers: api_headers(create_key(viewer, [ "read_write" ]))
-    assert_response :forbidden
-  end
-
-  test "create returns 404 for another family's transaction" do
-    post api_v1_transaction_attachments_url(other_family_transaction),
-         params: { file: pdf_upload },
-         headers: api_headers(@api_key)
-    assert_response :not_found
-  end
-
-  # SHOW (download)
-
-  test "downloads the file with an API key" do
-    attachment = attach_pdf
-
-    get api_v1_attachment_url(attachment), headers: api_headers(@read_only_api_key)
-    assert_response :success
-    assert_equal "application/pdf", response.media_type
-    assert_equal "%PDF-1.4 receipt", response.body
-    assert_match(/\Ainline/, response.headers["Content-Disposition"])
-  end
-
-  test "download can be sent as an attachment" do
-    attachment = attach_pdf
-
-    get api_v1_attachment_url(attachment, disposition: "attachment"), headers: api_headers(@read_only_api_key)
-    assert_response :success
-    assert_match(/\Aattachment/, response.headers["Content-Disposition"])
-  end
-
-  test "download requires authentication" do
-    attachment = attach_pdf
-
-    get api_v1_attachment_url(attachment)
-    assert_response :unauthorized
-    assert_not_includes response.body, "%PDF"
-  end
-
-  test "a read_only share can download" do
-    attachment = attach_pdf
-    viewer = shared_user("read_only")
-
-    get api_v1_attachment_url(attachment), headers: api_headers(create_key(viewer, [ "read" ]))
-    assert_response :success
-  end
-
-  test "download returns 404 for another family's attachment" do
-    foreign = other_family_transaction
-    foreign.attachments.attach(io: StringIO.new("secret"), filename: "secret.pdf", content_type: "application/pdf")
-
-    get api_v1_attachment_url(foreign.attachments.first), headers: api_headers(@api_key)
-    assert_response :not_found
-  end
-
-  test "download returns 404 for an account the user cannot access" do
-    attachment = attach_pdf
-    outsider = User.create!(family: @family, email: "outsider-#{SecureRandom.hex(4)}@example.com",
-                            password: "password123", password_confirmation: "password123", role: "member")
-
-    get api_v1_attachment_url(attachment), headers: api_headers(create_key(outsider, [ "read" ]))
-    assert_response :not_found
-  end
-
-  test "download returns 404 for a malformed id" do
-    get api_v1_attachment_url("not-a-uuid"), headers: api_headers(@api_key)
-    assert_response :not_found
-  end
-
-  # DESTROY
-
-  test "deletes an attachment" do
-    attachment = attach_pdf
-
-    assert_difference -> { @transaction.attachments.count }, -1 do
-      delete api_v1_transaction_attachment_url(@transaction, attachment), headers: api_headers(@api_key)
-    end
+    share.update!(permission: "full_control")
+    delete path, headers: api_headers(@key)
     assert_response :no_content
-  end
-
-  test "destroy requires a write scope" do
-    attachment = attach_pdf
-
-    delete api_v1_transaction_attachment_url(@transaction, attachment), headers: api_headers(@read_only_api_key)
-    assert_response :forbidden
-    assert @transaction.attachments.exists?(attachment.id)
-  end
-
-  test "a read_write share cannot delete" do
-    attachment = attach_pdf
-    writer = shared_user("read_write")
-
-    delete api_v1_transaction_attachment_url(@transaction, attachment),
-           headers: api_headers(create_key(writer, [ "read_write" ]))
-    assert_response :forbidden
-    assert @transaction.attachments.exists?(attachment.id)
-  end
-
-  test "a full_control share can delete" do
-    attachment = attach_pdf
-    manager = shared_user("full_control")
-
-    delete api_v1_transaction_attachment_url(@transaction, attachment),
-           headers: api_headers(create_key(manager, [ "read_write" ]))
-    assert_response :no_content
-  end
-
-  test "destroy returns 404 for another transaction's attachment" do
-    other = create_transaction(account: @account, amount: 5, name: "Other").entryable
-    other.attachments.attach(io: StringIO.new("x"), filename: "x.pdf", content_type: "application/pdf")
-
-    delete api_v1_transaction_attachment_url(@transaction, other.attachments.first), headers: api_headers(@api_key)
-    assert_response :not_found
-    assert other.attachments.exists?
-  end
-
-  test "destroy returns 404 for another family's transaction" do
-    foreign = other_family_transaction
-    foreign.attachments.attach(io: StringIO.new("secret"), filename: "secret.pdf", content_type: "application/pdf")
-
-    delete api_v1_transaction_attachment_url(foreign, foreign.attachments.first), headers: api_headers(@api_key)
-    assert_response :not_found
-    assert foreign.attachments.exists?
-  end
-
-  # TRANSACTION JSON
-
-  test "transaction json lists attachments" do
-    attachment = attach_pdf
-
-    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
-    assert_response :success
-
-    attachments = JSON.parse(response.body)["attachments"]
-    assert_equal [ attachment.id ], attachments.map { |a| a["id"] }
-    assert_equal api_v1_attachment_url(attachment), attachments.first["url"]
-  end
-
-  test "transaction index lists attachments" do
-    attach_pdf
-
-    get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(@read_only_api_key)
-    assert_response :success
-
-    row = JSON.parse(response.body)["transactions"].find { |t| t["id"] == @transaction.id }
-    assert_equal 1, row["attachments"].length
-  end
-
-  test "transaction index does not query attachments per row" do
-    selects = ->(&block) do
-      count = 0
-      counter = ->(*, payload) { count += 1 if payload[:sql].start_with?("SELECT") && payload[:name] != "SCHEMA" }
-      ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &block)
-      count
-    end
-    list = -> { get api_v1_transactions_url, params: { account_id: @account.id, per_page: 100 }, headers: api_headers(@read_only_api_key) }
-
-    attach_pdf
-    one = selects.call(&list)
-    3.times { |i| create_transaction(account: @account, amount: 1, name: "More #{i}").entryable.attachments.attach(io: StringIO.new("%PDF-1.4 x"), filename: "x.pdf", content_type: "application/pdf") }
-    four = selects.call(&list)
-
-    assert_equal one, four
   end
 
   private
-
-    def create_key(user, scopes)
-      key = ApiKey.create!(user: user, name: "Key #{SecureRandom.hex(3)}", scopes: scopes,
-                           display_key: "test_#{SecureRandom.hex(8)}", source: scopes.include?("read_write") ? "web" : "mobile")
-      Redis.new.del("api_rate_limit:#{key.id}")
-      key
+    def post_files(files)
+      post @url, params: { attachments: files }, headers: api_headers(@key)
     end
 
-    def shared_user(permission)
-      user = User.create!(family: @family, email: "#{permission}-#{SecureRandom.hex(4)}@example.com",
-                          password: "password123", password_confirmation: "password123", role: "member")
-      AccountShare.create!(account: @account, user: user, permission: permission)
-      user
+    def assert_writes_denied(headers, status)
+      post @url, params: { attachments: [ pdf ] }, headers: headers
+      assert_response status
+      delete "#{@url}/#{SecureRandom.uuid}", headers: headers
+      assert_response status
+      assert_empty @transaction.attachments
     end
 
-    def other_family_transaction
-      family = Family.create!(name: "Other", currency: "USD", locale: "en", date_format: "%m-%d-%Y")
-      account = family.accounts.create!(name: "Other checking", balance: 0, currency: "USD", accountable: Depository.new)
-      create_transaction(account: account, amount: 10, name: "Foreign").entryable
+    def pdf(content = "receipt", name = "receipt.pdf")
+      Rack::Test::UploadedFile.new(StringIO.new("%PDF-1.4\n#{content}"), "application/pdf", true, original_filename: name)
     end
 
-    def pdf_upload
-      Rack::Test::UploadedFile.new(StringIO.new("%PDF-1.4 receipt"), "application/pdf", original_filename: "receipt.pdf")
+    def key_for(user, scope = "read_write")
+      user.api_keys.active.destroy_all
+      ApiKey.create!(user: user, name: "Attachment key", scopes: [ scope ], display_key: "test_#{SecureRandom.hex(8)}")
     end
 
-    def attach_pdf(name: "receipt.pdf")
-      @transaction.attachments.attach(io: StringIO.new("%PDF-1.4 receipt"), filename: name, content_type: "application/pdf")
-      @transaction.attachments.order(:created_at).last
+    def api_headers(api_key)
+      { "X-Api-Key" => api_key.display_key }
     end
 end

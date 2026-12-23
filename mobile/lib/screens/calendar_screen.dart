@@ -128,6 +128,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
         'Starting to calculate daily changes for ${transactions.length} transactions');
 
     for (var transaction in transactions) {
+      // A split parent's amount is carried by its cached children.
+      if (transaction.splitParent == true) continue;
       try {
         final date = DateTime.parse(transaction.date);
         final dateKey = DateFormat('yyyy-MM-dd').format(date);

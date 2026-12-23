@@ -46,7 +46,7 @@ class TransactionAttachmentsService {
     return _uri('/api/v1/attachments/${Uri.encodeComponent(attachment.id)}');
   }
 
-  /// `POST /transactions/:id/attachments` as multipart `file`.
+  /// `POST /transactions/:id/attachments` as multipart `attachments[]`.
   /// `'attachment'` holds the stored [TransactionAttachment].
   Future<Map<String, dynamic>> upload({
     required String accessToken,
@@ -61,7 +61,7 @@ class TransactionAttachmentsService {
           http.MultipartRequest('POST', _uri(_attachmentsPath(transactionId)))
             ..headers.addAll(ApiConfig.getAuthHeaders(accessToken))
             ..files.add(http.MultipartFile.fromBytes(
-              'file',
+              'attachments[]',
               bytes,
               filename: filename,
               contentType: http.MediaType(contentType.substring(0, slash),
@@ -70,8 +70,11 @@ class TransactionAttachmentsService {
       final response = await http.Response.fromStream(
           await _client.send(request).timeout(_timeout));
       if (response.statusCode == 201 || response.statusCode == 200) {
-        final attachment =
-            TransactionAttachment.fromJson(jsonDecode(response.body));
+        final attachments = TransactionAttachment.listFromJson(
+            (jsonDecode(response.body) as Map?)?['attachments']);
+        final attachment = attachments == null || attachments.isEmpty
+            ? null
+            : attachments.first;
         if (attachment == null) throw const FormatException('No attachment');
         return {'success': true, 'attachment': attachment};
       }

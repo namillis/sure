@@ -10,8 +10,8 @@ RSpec.describe 'API V1 Rule Groups', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-rule-groups@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 

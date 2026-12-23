@@ -34,8 +34,11 @@ void main() {
           attachmentContentType(
               _bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])),
           'image/png');
-      expect(attachmentContentType(_bytes(ascii.encode('GIF89a'))), 'image/gif');
-      expect(attachmentContentType(_bytes(ascii.encode('RIFF\x00\x00\x00\x00WEBP'))),
+      expect(
+          attachmentContentType(_bytes(ascii.encode('GIF89a'))), 'image/gif');
+      expect(
+          attachmentContentType(
+              _bytes(ascii.encode('RIFF\x00\x00\x00\x00WEBP'))),
           'image/webp');
       expect(attachmentContentType(_bytes(ascii.encode('%PDF-1.7'))),
           'application/pdf');
@@ -65,7 +68,11 @@ void main() {
       'date': '2026-11-06',
       'amount': '\$4.50',
       'currency': 'USD',
-      'account': {'id': 'a1', 'name': 'Brokerage', 'account_type': 'investment'},
+      'account': {
+        'id': 'a1',
+        'name': 'Brokerage',
+        'account_type': 'investment'
+      },
       'attachments': [
         {
           'id': 'att_1',
@@ -99,7 +106,8 @@ void main() {
         'https://money.example.com/api/v1/attachments/att_1');
     expect(
         service
-            .fileUri(_attachment(url: 'https://evil.example/api/v1/attachments/x'))
+            .fileUri(
+                _attachment(url: 'https://evil.example/api/v1/attachments/x'))
             .toString(),
         'https://money.example.com/api/v1/attachments/att_1');
   });
@@ -113,13 +121,16 @@ void main() {
         body = latin1.decode(request.bodyBytes);
         return http.Response(
           jsonEncode({
-            'id': 'att_9',
-            'filename': 'r.jpg',
-            'content_type': 'image/jpeg',
-            'byte_size': 4,
-            'url': 'https://money.example.com/api/v1/attachments/att_9',
+            'attachments': [
+              {
+                'id': 'att_9',
+                'filename': 'r.jpg',
+                'content_type': 'image/jpeg',
+                'byte_size': 4,
+              },
+            ],
           }),
-          201,
+          200,
         );
       }),
     );
@@ -135,7 +146,7 @@ void main() {
     expect(seen.method, 'POST');
     expect(seen.url.path, '/api/v1/transactions/t1/attachments');
     expect(seen.headers['Authorization'], 'Bearer tok');
-    expect(body, contains('name="file"; filename="r.jpg"'));
+    expect(body, contains('name="attachments[]"; filename="r.jpg"'));
     expect(body, contains('content-type: image/jpeg'));
   });
 

@@ -58,7 +58,7 @@ void main() {
 
     final db = await DatabaseHelper.openAt(path);
     expect(await db.getVersion(), DatabaseHelper.schemaVersion);
-    expect(DatabaseHelper.schemaVersion, 4);
+    expect(DatabaseHelper.schemaVersion, 6);
 
     final tables = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type='table' AND name='response_cache'",

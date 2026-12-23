@@ -250,12 +250,12 @@ The app automatically syncs in these scenarios:
    - Gets all pending transactions from local DB
    - Uploads each to server sequentially
    - Updates local records with server IDs on success
-   - Marks as 'failed' if upload fails
+   - Keeps unsuccessful creates and deletes queued for the next sync. A create reuses its original local ID as the idempotency key.
 
 2. **Download Phase**:
    - Fetches all transactions from server
    - Updates local cache with server data
-   - Server data takes precedence over local changes
+   - A download preserves locally queued deletes until the server acknowledges them.
 
 3. **Account Sync**:
    - Updates local account cache with latest balances
@@ -269,7 +269,7 @@ The app automatically syncs in these scenarios:
 - Visual indicator shows sync failure
 
 ### Sync Conflicts
-- Server data always takes precedence
+- A server refresh updates synced rows and preserves pending deletes.
 - Local pending transactions are uploaded first
 - Then server data is downloaded and cached
 
@@ -319,6 +319,24 @@ The app automatically syncs in these scenarios:
 - **Cache Invalidation**: Account cache is refreshed on each sync to ensure accurate balances
 - **Memory Usage**: Only active transactions are kept in memory; database queries are paginated
 
+## Online-only Actions
+
+### Transaction Splits
+
+Splitting a transaction, editing a split and unsplitting call
+`/api/v1/transactions/:id/split` directly and are **not** queued offline: the
+offline queue only replays creates and deletes.
+
+After a split write, children the server destroyed are removed from the local
+cache and the account's transactions are re-fetched, because an account-scoped
+sync only upserts. Those ids are dropped again after every later sync in the
+session (an overlapping sync can still return them), refreshes run one at a
+time, and an account whose refresh could not sync is synced on its next load.
+The transactions index flags split parents (`split_parent`) and sends the
+exact stored amount (`amount_decimal`), the `kind` and the `excluded` flag;
+all four are cached with the transaction (database version 5). The calendar
+leaves split parents out of its daily totals.
+
 ## Future Enhancements
 
 Potential improvements for future versions:
@@ -327,9 +345,8 @@ Potential improvements for future versions:
 2. **Selective Sync**: Sync only specific accounts or date ranges
 3. **Background Sync**: Use platform background tasks for periodic syncing
 4. **Offline Editing**: Support editing transactions offline
-5. **Offline Deletion**: Support deleting transactions offline with sync
-6. **Export Offline Data**: Export local database for backup
-7. **Data Compression**: Compress large sync payloads for better performance
+5. **Export Offline Data**: Export local database for backup
+6. **Data Compression**: Compress large sync payloads for better performance
 
 ## Troubleshooting
 

@@ -3,13 +3,6 @@
 class Api::V1::RulesController < Api::V1::BaseController
   include Pagy::Backend
 
-  BOOLEAN_FILTERS = {
-    "true" => true,
-    "1" => true,
-    "false" => false,
-    "0" => false
-  }.freeze
-  RESOURCE_TYPES = %w[transaction].freeze
   CONDITION_FIELDS = %i[id condition_type operator value _destroy].freeze
   ACTION_FIELDS = [
     :id, :action_type, :value, :_destroy, { value: [] },
@@ -22,23 +15,12 @@ class Api::V1::RulesController < Api::V1::BaseController
   before_action -> { authorize_scope!(:read_write) }, only: %i[create update destroy apply reorder apply_all]
   before_action :reject_guest_writes!, only: %i[create update destroy apply reorder apply_all]
   before_action :set_rule, only: %i[show update destroy apply]
+  before_action :set_search, only: :index
 
   def index
-    return render_invalid_resource_type_filter if invalid_resource_type_filter?
-
     @per_page = safe_per_page_param
-    rules_query = current_resource_owner.family.rules.includes(*RULE_INCLUDES).ordered
-
-    rules_query = rules_query.where(resource_type: params[:resource_type]) if params[:resource_type].present?
-    if params[:active].present?
-      active = parse_boolean_filter(params[:active])
-      return if performed?
-
-      rules_query = rules_query.where(active: active)
-    end
-
     @pagy, @rules = pagy(
-      rules_query,
+      @search.rules_scope.ordered,
       page: safe_page_param,
       limit: @per_page
     )
@@ -73,7 +55,7 @@ class Api::V1::RulesController < Api::V1::BaseController
   # flat list of the family's rules.
   def reorder
     Rule::FlatReorder.new(current_resource_owner.family).reorder!(params.require(:rule_ids))
-    @rules = current_resource_owner.family.rules.includes(*RULE_INCLUDES).ordered
+    @rules = rules_scope.ordered
     render :reorder
   rescue ArgumentError => e
     render_validation_error(e.message)
@@ -136,27 +118,21 @@ class Api::V1::RulesController < Api::V1::BaseController
   private
 
     def set_rule
-      @rule = current_resource_owner.family.rules.includes(*RULE_INCLUDES).find(params[:id])
+      @rule = rules_scope.find(params[:id])
     end
 
-    def ensure_read_scope
-      authorize_scope!(:read)
+    def set_search
+      @search = Rule::Search.new(
+        rules_scope,
+        filters: {
+          resource_type: enum_filter_param(:resource_type, Rule::SUPPORTED_RESOURCE_TYPES),
+          active: boolean_filter_param(:active)
+        }
+      )
     end
 
-    def parse_boolean_filter(value)
-      normalized = value.to_s.downcase
-      return BOOLEAN_FILTERS[normalized] if BOOLEAN_FILTERS.key?(normalized)
-
-      render_validation_error("active must be one of: true, false, 1, 0")
-      nil
-    end
-
-    def invalid_resource_type_filter?
-      params[:resource_type].present? && !params[:resource_type].in?(RESOURCE_TYPES)
-    end
-
-    def render_invalid_resource_type_filter
-      render_validation_error("resource_type must be one of: #{RESOURCE_TYPES.join(", ")}")
+    def rules_scope
+      current_resource_owner.family.rules.includes(*RULE_INCLUDES)
     end
 
     # A nested id that is not part of this rule makes nested attributes raise
@@ -173,7 +149,7 @@ class Api::V1::RulesController < Api::V1::BaseController
       return render_rule_errors unless save_rule
 
       @warnings = @rule.notification_baseline_timed_out? ? [ notification_baseline_timed_out_message ] : []
-      @rule = current_resource_owner.family.rules.includes(*RULE_INCLUDES).find(@rule.id)
+      @rule = rules_scope.find(@rule.id)
       render :saved, status: status
     end
 
@@ -264,7 +240,7 @@ class Api::V1::RulesController < Api::V1::BaseController
     # removed. A list that is omitted leaves the saved entries as they are.
     def rule_attributes
       permitted = params.require(:rule).permit(
-        :name, :resource_type, :active, :effective_date, :stop_processing,
+        :name, :resource_type, :active, :effective_date, :stop_processing, :apply_immediately,
         :rule_group_id, :new_rule_group_name,
         conditions: [ *CONDITION_FIELDS, { sub_conditions: CONDITION_FIELDS } ],
         actions: ACTION_FIELDS

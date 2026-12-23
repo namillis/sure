@@ -10,8 +10,8 @@ RSpec.describe 'API V1 Provider Connection Sync Schedules', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-sync-schedules@example.com',
-      password: 'password123',
-      password_confirmation: 'password123',
+      password: 'Password123!',
+      password_confirmation: 'Password123!',
       role: 'admin'
     )
   end

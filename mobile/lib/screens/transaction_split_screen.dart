@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +10,7 @@ import '../models/transaction_split.dart';
 import '../providers/auth_provider.dart';
 import '../providers/categories_provider.dart';
 import '../providers/privacy_provider.dart';
+import '../providers/transactions_provider.dart';
 import '../services/connectivity_service.dart';
 import '../services/transaction_split_service.dart';
 import '../theme/sure_colors.dart';
@@ -233,11 +236,13 @@ class _TransactionSplitScreenState extends State<TransactionSplitScreen> {
 
   Future<void> _handleResult(
     Map<String, dynamic> result, {
+    required String accessToken,
     required String successMessage,
   }) async {
     if (!mounted) return;
     final l = AppLocalizations.of(context);
     if (result['success'] == true) {
+      _refreshCache(result['split'] as TransactionSplit?, accessToken);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(successMessage)),
       );
@@ -253,6 +258,25 @@ class _TransactionSplitScreenState extends State<TransactionSplitScreen> {
     if (result['error'] == 'unauthorized') {
       await context.read<AuthProvider>().logout();
     }
+  }
+
+  /// The server replaces every child on a split write, so cached children
+  /// that are not in the new split are gone.
+  void _refreshCache(TransactionSplit? updated, String accessToken) {
+    final transactions =
+        Provider.of<TransactionsProvider?>(context, listen: false);
+    if (transactions == null) return;
+    final kept = {
+      for (final c in updated?.children ?? const <Transaction>[]) c.id
+    };
+    unawaited(transactions.refreshAfterSplitChange(
+      accessToken: accessToken,
+      accountId: widget.transaction.accountId,
+      removedChildIds: [
+        for (final c in widget.split?.children ?? const <Transaction>[])
+          if (c.id != null && !kept.contains(c.id)) c.id!,
+      ],
+    ));
   }
 
   Future<void> _save() async {
@@ -296,7 +320,11 @@ class _TransactionSplitScreenState extends State<TransactionSplitScreen> {
             transactionId: transactionId,
             parts: payload,
           );
-    await _handleResult(result, successMessage: l.txnDetailSplitSaved);
+    await _handleResult(
+      result,
+      accessToken: token,
+      successMessage: l.txnDetailSplitSaved,
+    );
   }
 
   Future<void> _remove() async {
@@ -336,7 +364,11 @@ class _TransactionSplitScreenState extends State<TransactionSplitScreen> {
       accessToken: token,
       transactionId: transactionId,
     );
-    await _handleResult(result, successMessage: l.txnDetailSplitRemoved);
+    await _handleResult(
+      result,
+      accessToken: token,
+      successMessage: l.txnDetailSplitRemoved,
+    );
   }
 
   @override

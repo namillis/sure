@@ -325,7 +325,7 @@ class Api::V1::TransactionDuplicatesControllerTest < ActionDispatch::Integration
 
     def key_for_share(permission, role: "member")
       other = User.create!(family: @family, email: "share-#{SecureRandom.hex(4)}@example.com",
-                           password: "password123", password_confirmation: "password123", role: role)
+                           password: "Password123!", password_confirmation: "Password123!", role: role)
       AccountShare.where(account: @account, user: other).destroy_all
       AccountShare.create!(account: @account, user: other, permission: permission)
       key = ApiKey.create!(user: other, name: "Share", scopes: [ "read_write" ], display_key: "test_s_#{SecureRandom.hex(8)}")

@@ -27,6 +27,7 @@ import '../widgets/trades_list.dart';
 import '../widgets/transaction_metadata_pickers.dart';
 import '../theme/sure_colors.dart';
 import '../providers/privacy_provider.dart';
+import '../utils/account_type_label.dart';
 import '../utils/amount_parser.dart';
 import '../utils/investment_math.dart';
 import '../utils/money_masker.dart';
@@ -64,7 +65,7 @@ class TransactionsListScreen extends StatefulWidget {
     final subtype = account.subtype?.trim();
     final type = subtype != null && subtype.isNotEmpty
         ? _humanize(subtype)
-        : account.displayAccountType;
+        : localizedAccountType(l, account.accountType);
     final at = account.updatedAt;
     if (at == null) return type;
     final age = now.difference(at.toLocal());

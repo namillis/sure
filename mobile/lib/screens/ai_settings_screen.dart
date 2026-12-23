@@ -44,10 +44,8 @@ abstract final class AiSettingsAccess {
 /// The plain name of a prompt key; unknown keys read as their key.
 String aiPromptName(AppLocalizations l, String key) => switch (key) {
       'chat_system' => l.s4sAiPromptChatSystem,
-      'categorizer_openai' => l.s4sAiPromptCategorizerOpenai,
-      'categorizer_anthropic' => l.s4sAiPromptCategorizerAnthropic,
-      'merchant_openai' => l.s4sAiPromptMerchantOpenai,
-      'merchant_anthropic' => l.s4sAiPromptMerchantAnthropic,
+      'categorize_transactions' => l.s4sAiPromptCategorize,
+      'detect_merchants' => l.s4sAiPromptDetectMerchants,
       'insight_dig_in' => l.s4sAiPromptInsightDigIn,
       _ => key,
     };
@@ -154,8 +152,8 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
         : l.s4sActionFailed;
   }
 
-  void _snack(String text) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(text)));
+  void _snack(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
@@ -169,9 +167,8 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
         _settings = result['settings'] as AiSettings;
         _loadError = null;
       } else {
-        _loadError = result['status'] == 403
-            ? result['error']?.toString()
-            : null;
+        _loadError =
+            result['status'] == 403 ? result['error']?.toString() : null;
       }
     });
     if (ok) await _loadUsage();
@@ -193,7 +190,10 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
         (token) => _service.update(accessToken: token, aiSettings: body));
     if (!mounted) return (settings: null, error: null);
     if (result == null) {
-      return (settings: null, error: AppLocalizations.of(context).s4sActionFailed);
+      return (
+        settings: null,
+        error: AppLocalizations.of(context).s4sActionFailed
+      );
     }
     if (result['success'] == true) {
       final saved = result['settings'] as AiSettings;
@@ -205,7 +205,10 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
     }
     if (result['code'] == 'classifier_rule_missing') {
       setState(() => _ruleMissing = true);
-      return (settings: null, error: AppLocalizations.of(context).s4sAiRuleMissing);
+      return (
+        settings: null,
+        error: AppLocalizations.of(context).s4sAiRuleMissing
+      );
     }
     return (settings: null, error: _message(result));
   }
@@ -215,7 +218,8 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
   Future<AiSettings?> _save(Map<String, dynamic> body) async {
     final saved = await _patch(body);
     final error = saved.error;
-    if (error != null && mounted &&
+    if (error != null &&
+        mounted &&
         error != AppLocalizations.of(context).s4sAiRuleMissing) {
       _snack(error);
     }
@@ -234,8 +238,8 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
 
   Future<void> _addRule() async {
     setState(() => _addingRule = true);
-    final result = await _run(
-        (token) => _service.addClassifierRule(accessToken: token));
+    final result =
+        await _run((token) => _service.addClassifierRule(accessToken: token));
     if (!mounted) return;
     setState(() => _addingRule = false);
     if (result == null) return;
@@ -322,11 +326,10 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => ClassifierSettingsScreen(
         initial: settings.classifier,
-        onSave: (values) async =>
-            (await _save({
-              'classifier': {'settings': values},
-            }))
-                ?.classifier,
+        onSave: (values) async => (await _save({
+          'classifier': {'settings': values},
+        }))
+            ?.classifier,
       ),
     ));
   }
@@ -676,7 +679,8 @@ class _AiPromptSheetState extends State<AiPromptSheet> {
               ),
             SurePanel(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: TextField(
                   key: const ValueKey('aiPromptField'),
                   controller: _text,
@@ -713,8 +717,9 @@ class _AiPromptSheetState extends State<AiPromptSheet> {
                     key: const ValueKey('aiPromptCount'),
                     style: SureMoney.tabular(TextStyle(
                       fontSize: 12,
-                      color:
-                          _tooLong ? palette.destructive : palette.textSecondary,
+                      color: _tooLong
+                          ? palette.destructive
+                          : palette.textSecondary,
                     )),
                   ),
                 ],

@@ -10,14 +10,14 @@ RSpec.describe 'API V1 Budget Sharing (Sure+)', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-owner@example.com', first_name: 'Olive', last_name: 'Owner', role: 'admin',
-      password: 'password123', password_confirmation: 'password123'
+      password: 'Password123!', password_confirmation: 'Password123!'
     )
   end
 
   let!(:other_member) do
     family.users.create!(
       email: 'api-member@example.com', first_name: 'Max', last_name: 'Member', role: 'member',
-      password: 'password123', password_confirmation: 'password123'
+      password: 'Password123!', password_confirmation: 'Password123!'
     )
   end
 

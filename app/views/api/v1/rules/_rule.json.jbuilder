@@ -16,6 +16,7 @@ if rule.rule_group
 else
   json.rule_group nil
 end
+json.apply_immediately rule.apply_immediately
 json.conditions rule.conditions.select { |condition| condition.parent_id.nil? } do |condition|
   json.partial! "api/v1/rules/condition", condition: condition
 end

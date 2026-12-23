@@ -28,6 +28,7 @@ class Session < ApplicationRecord
   WEB_HANDOFF_LIFETIME = 30.minutes
 
   belongs_to :user, counter_cache: :sessions_count
+  has_many :web_push_subscriptions, dependent: :destroy
   belongs_to :active_impersonator_session,
     -> { where(status: :in_progress) },
     class_name: "ImpersonationSession",

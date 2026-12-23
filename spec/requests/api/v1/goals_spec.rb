@@ -131,7 +131,7 @@ RSpec.describe "API V1 Goals", type: :request do
   let(:family) { Family.create!(name: "API Family", currency: "USD", locale: "en", date_format: "%m-%d-%Y") }
   let(:user) do
     family.users.create!(
-      email: "goals-api@example.com", password: "password123", password_confirmation: "password123",
+      email: "goals-api@example.com", password: "Password123!", password_confirmation: "Password123!",
       preferences: { "preview_features_enabled" => true }
     )
   end

@@ -10,8 +10,8 @@ RSpec.describe 'API V1 Rules (reorder)', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-rules-reorder@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 

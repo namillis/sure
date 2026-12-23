@@ -3,7 +3,7 @@
 module Api
   module V1
     class MerchantsController < BaseController
-      before_action -> { authorize_scope!(:read) }, only: [ :index, :show ]
+      before_action -> { authorize_scope!(:read) }, only: [ :index, :show, :logo ]
       before_action -> { authorize_scope!(:write) }, only: [ :create, :update, :destroy ]
       before_action :reject_guest_writes!, only: [ :create, :update, :destroy ]
       before_action :set_family_merchant, only: [ :update, :destroy ]
@@ -24,6 +24,7 @@ module Api
           .or(Merchant.where(id: provider_merchant_ids, type: "ProviderMerchant"))
           .distinct
           .alphabetically
+          .with_attached_logo
 
         render json: @merchants.map { |m| merchant_json(m) }
       rescue StandardError => e
@@ -32,14 +33,7 @@ module Api
       end
 
       def show
-        family = current_resource_owner.family
-        user = current_resource_owner
-
-        @merchant = family.merchants.find_by(id: params[:id]) ||
-                    Merchant.joins(transactions: :entry)
-                            .where(entries: { account_id: family.accounts.accessible_by(user).select(:id) })
-                            .distinct
-                            .find_by(id: params[:id])
+        @merchant = accessible_merchant
 
         if @merchant
           render json: merchant_json(@merchant)
@@ -49,6 +43,20 @@ module Api
       rescue StandardError => e
         Rails.logger.error("API Merchant Show Error: #{e.message}")
         render json: { error: "Failed to fetch merchant" }, status: :internal_server_error
+      end
+
+      def logo
+        merchant = accessible_merchant
+        unless merchant&.logo&.attached? && FamilyMerchant::LOGO_CONTENT_TYPES.include?(merchant.logo.blob.content_type)
+          return head :not_found
+        end
+
+        # Serve bytes through the adapter: storage redirects require browser auth.
+        data = merchant.logo.variant(:small).processed.download
+        expires_in 1.minute, public: false
+        response.headers["Vary"] = "Authorization, X-Api-Key"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        send_data data, type: "image/webp", disposition: "inline", filename: "merchant-logo.webp"
       end
 
       def create
@@ -164,10 +172,19 @@ module Api
           params.require(:merchant).permit(:name, :color, :website_url)
         end
 
+        def accessible_merchant
+          family = current_resource_owner.family
+          family.merchants.find_by(id: params[:id]) ||
+            ProviderMerchant.joins(transactions: :entry)
+              .where(entries: { account_id: family.accounts.accessible_by(current_resource_owner).select(:id) })
+              .distinct.find_by(id: params[:id])
+        end
+
         def merchant_json(merchant)
           {
             id: merchant.id,
             name: merchant.name,
+            logo_url: helpers.api_merchant_logo_url(merchant),
             type: merchant.type,
             color: merchant.color,
             website_url: merchant.website_url,
