@@ -2018,7 +2018,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       @statement.day_change
     end
 
-    holdings_queries = queries.grep(/MAX\(provider_holdings\.updated_at::date\)/)
+    holdings_queries = queries.grep(/FROM holdings provider_holdings/)
     assert_equal 1, holdings_queries.size,
       "current_holdings should only run its holdings query once per instance, not once per caller"
   end

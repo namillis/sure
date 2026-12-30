@@ -25,6 +25,24 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
                  described_query.pluck(:id).sort
   end
 
+  test "takes a SnapTrade account's newest holding date when two dates were written on one day" do
+    account_provider = create_snaptrade_provider
+    security = Security.create!(ticker: "AAPL", name: "Apple")
+    create_holding_for_security(security, date: 1.day.ago.to_date, account_provider: account_provider)
+    latest = create_holding_for_security(security, date: Date.current, account_provider: account_provider)
+
+    assert_equal [ latest.id ], described_query.pluck(:id)
+  end
+
+  test "keeps a SnapTrade position that a later sync left unchanged" do
+    account_provider = create_snaptrade_provider
+    unchanged = create_holding("AAPL", date: Date.current, account_provider: account_provider)
+    repriced = create_holding("MSFT", date: Date.current, account_provider: account_provider)
+    repriced.update_columns(updated_at: 1.day.from_now)
+
+    assert_equal [ unchanged.id, repriced.id ].sort, described_query.pluck(:id).sort
+  end
+
   test "returns the latest holding per security for a manual account" do
     security = Security.create!(ticker: "AAPL", name: "Apple")
     create_holding_for_security(security, date: 2.days.ago.to_date, qty: 1)
@@ -119,6 +137,10 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     # Defaults to the setup account.
     def described_query(account_ids = [ @account.id ])
       Holding::CurrentForInvestmentAccounts.new(account_ids).relation
+    end
+
+    def create_snaptrade_provider
+      AccountProvider.create!(account: @account, provider: snaptrade_accounts(:fidelity_401k))
     end
 
     # A USD investment account with no provider link.
