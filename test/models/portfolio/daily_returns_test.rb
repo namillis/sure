@@ -159,6 +159,15 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
                  "a suppressed day contributes nothing, not a reversed return"
   end
 
+  test "a day with nothing held and nothing moved is not reported as suppressed" do
+    lay_balance account: @account, date: @day_one, opening: 0, closing: 0
+    lay_balance account: @account, date: @day_two, opening: 0, closing: 1_000, cash_flow: 1_000
+    deposit account: @account, date: @day_two, amount: 1_000
+
+    assert_empty daily_returns.suppressed_rows
+    assert_equal BigDecimal("0"), daily_returns.returns.first.last
+  end
+
   # `InvestmentStatement#period_return_trend` converts a missing
   # rate at parity (COALESCE(rate, 1)), which turns 1,000 EUR into 1,000 USD
   # without saying so. A missing pair has to be visible.
@@ -2058,7 +2067,8 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
   # Suppressed for a journal is told apart from suppressed for a denominator,
   # because only the first leaves a flow out of the sums.
   test "a day suppressed for an unvalued journal says so, and one suppressed for its denominator does not" do
-    lay_balance account: @account, date: @day_one, opening: 0, closing: 0
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 0, cash_flow: -1_000
+    deposit account: @account, date: @day_one, amount: -1_000
     lay_balance account: @account, date: @day_two, opening: 0, closing: 500, market_flow: 500
     security_journal account: @account, date: @day_two, qty: 5, price: 0
 

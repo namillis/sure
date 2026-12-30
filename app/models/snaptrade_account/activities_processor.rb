@@ -69,6 +69,8 @@ class SnaptradeAccount::ActivitiesProcessor
     "TRANSFER" => { category: :share_movement, label: "Transfer", sign: :preserve, zero_amount: :unconditional, cash_flow: :invert },
     "TRANSFER_IN" => { category: :share_movement, label: "Transfer", sign: :buy, zero_amount: :unconditional, cash_flow: :inflow },
     "TRANSFER_OUT" => { category: :share_movement, label: "Transfer", sign: :sell, zero_amount: :unconditional, cash_flow: :outflow },
+    # Fidelity's journals, such as the tax withheld when stock plan shares vest
+    "JOURNALED" => { category: :share_movement, label: "Other", trade_label: "Transfer", sign: :preserve, zero_amount: :unconditional, cash_flow: :invert },
 
     # Cash activities
     #
@@ -235,7 +237,27 @@ class SnaptradeAccount::ActivitiesProcessor
     end
 
     def carries_cash?(data)
-      !cash_amount(data).nil?
+      !cash_amount(data).nil? && !in_kind_transfer?(data)
+    end
+
+    # Fidelity gives shares transferred in kind a price of 0 and their market
+    # value as the amount; no cash moved. A 401(k) contribution, which is cash,
+    # carries the price it bought at.
+    def in_kind_transfer?(data)
+      data[:type].to_s.upcase.start_with?("TRANSFER") && zero_price?(data) && nonzero_units?(data) &&
+        option_ticker_and_data(data).first.blank? && trade_ticker_and_symbol_data(data).first.present?
+    end
+
+    # Shares that cost nothing were not bought: a stock plan deposit arrives as
+    # a BUY at a price of 0. Labelled Transfer, their value counts as money put
+    # in rather than as investment gain.
+    def shares_received_free?(activity_type, data)
+      activity_type == "BUY" && zero_price?(data) && !carries_cash?(data) &&
+        option_ticker_and_data(data).first.blank?
+    end
+
+    def zero_price?(data)
+      (parse_decimal(data[:price]) || parse_decimal(data["price"]))&.zero? ? true : false
     end
 
     # A share-movement row that now reports no units (zero or none) and no
@@ -536,7 +558,7 @@ class SnaptradeAccount::ActivitiesProcessor
         date: activity_date,
         name: description,
         source: "snaptrade",
-        activity_label: rule[:trade_label] || label_from_type(activity_type)
+        activity_label: shares_received_free?(activity_type, data) ? "Transfer" : rule[:trade_label] || label_from_type(activity_type)
       )
       @trades_count += 1 if result
 

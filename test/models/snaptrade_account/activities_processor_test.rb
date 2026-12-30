@@ -337,6 +337,38 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal "Transfer", entry.entryable.investment_activity_label
   end
 
+  test "imports a TRANSFER of shares at a price of 0 as shares, though its amount names their value" do
+    process_activities(
+      build_trade_activity(id: "xfer_in_kind", type: "TRANSFER", symbol: "IVV", units: 28.0, price: 0.0, amount: 18425.68)
+    )
+
+    entry = snaptrade_entry("xfer_in_kind")
+    assert entry.entryable.is_a?(Trade)
+    assert_equal BigDecimal("28"), entry.entryable.qty
+    assert_equal BigDecimal("0"), entry.amount, "no cash moved"
+    assert_equal "Transfer", entry.entryable.investment_activity_label
+  end
+
+  test "labels shares received by a BUY at a price of 0 as a Transfer" do
+    process_activities(
+      build_trade_activity(id: "stock_plan_deposit", type: "BUY", symbol: "RSUCO", units: 38.0, price: 0.0, amount: 0.0),
+      build_trade_activity(id: "paid_buy", type: "BUY", symbol: "RSUCO", units: 2.0, price: 10.0, amount: -20.0)
+    )
+
+    deposit = snaptrade_entry("stock_plan_deposit")
+    assert_equal "Transfer", deposit.entryable.investment_activity_label
+    assert_equal BigDecimal("0"), deposit.amount
+    assert_equal "Buy", snaptrade_entry("paid_buy").entryable.investment_activity_label
+  end
+
+  test "records a JOURNALED cash withdrawal as money out" do
+    process_activities(
+      build_cash_activity(id: "tax_journal", type: "JOURNALED", amount: -124.16, settlement_date: Date.current.to_s)
+    )
+
+    assert_equal BigDecimal("124.16"), snaptrade_entry("tax_journal").amount
+  end
+
   test "keeps cash TRANSFER with zero units on the cash transaction path" do
     process_activities(
       build_cash_activity(

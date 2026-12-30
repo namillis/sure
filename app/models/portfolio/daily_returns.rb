@@ -152,6 +152,9 @@ class Portfolio::DailyReturns
         composition_flow = decimal(raw["arrived_value"]) - decimal(raw["departed_value"])
         external_flow = decimal(raw["external_flow"])
         denominator = value_open + external_flow + composition_flow
+        # Nothing held and nothing moved: there is no return to measure, which
+        # is not the same as one that could not be measured.
+        nothing_held = [ value_open, value_close, external_flow, composition_flow ].all?(&:zero?)
 
         Row.new(
           date: raw["date"].to_date,
@@ -169,7 +172,7 @@ class Portfolio::DailyReturns
           # could not be valued is suppressed rather than returned. Its flow is
           # missing from the denominator while its value is present in the
           # close, so the day would read as return the portfolio did not earn.
-          suppressed: !denominator.positive? || raw["journal_unpriced"] == true,
+          suppressed: (!denominator.positive? && !nothing_held) || raw["journal_unpriced"] == true,
           unvalued_journal: raw["journal_unpriced"] == true,
           contribution_rate_missing: raw["contribution_rate_missing"] == true,
           contribution_journal_unpriced: raw["contribution_journal_unpriced"] == true

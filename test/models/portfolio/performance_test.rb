@@ -1115,9 +1115,9 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_nil result.annualized_mwr
   end
 
-  # The other side: a day suppressed for its denominator (the portfolio held
-  # nothing yet) has every flow, so the money-weighted return is still quoted.
-  test "the money weighted return is still quoted over a day suppressed for an empty opening" do
+  # The other side: a day with nothing held yet has every flow, so the
+  # money-weighted return is still quoted.
+  test "the money weighted return is still quoted over a day with nothing held" do
     day_three = @day_two + 1.day
     buy_trade account: @account, date: @day_one - 30, qty: 1, price: 1
     lay_balance account: @account, date: @day_one, opening: 0, closing: 0
@@ -1127,7 +1127,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
 
     result = performance(end_date: day_three)
 
-    assert result.daily_returns.rows.first.suppressed
+    assert_not result.daily_returns.rows.first.suppressed
     assert_not_nil result.mwr
   end
 
