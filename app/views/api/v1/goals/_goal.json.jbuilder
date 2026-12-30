@@ -33,7 +33,7 @@ money_field.call(:remaining_amount, goal.remaining_amount_money)
 money_field.call(:monthly_target_amount, monthly_target && Money.new(monthly_target, currency))
 money_field.call(:pace, goal.pace_money)
 money_field.call(:catch_up_amount, goal.catch_up_delta_money)
-money_field.call(:projection_end_amount, Money.new(goal.projection_end_amount, currency))
+money_field.call(:projection_end_amount, Money.new(goal.projection_end_amount(as_of: Date.current), currency))
 money_field.call(:market_value, goal.market_value_money)
 json.progress_percent goal.progress_percent
 json.progress_basis goal.progress_basis

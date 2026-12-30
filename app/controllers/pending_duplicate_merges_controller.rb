@@ -33,7 +33,8 @@ class PendingDuplicateMergesController < ApplicationController
       return
     end
 
-    if @transaction.merge_with_posted_entry!(posted_entry)
+    # Annotate-only members may merge, but excluding the booking takes full write access.
+    if @transaction.merge_with_posted_entry!(posted_entry, carry_exclusion: AccountPolicy.new(Current.user, @transaction.entry.account).permits?(:write))
       redirect_back_or_to transactions_path, notice: t(".merge_success")
     else
       redirect_back_or_to transactions_path, alert: t(".merge_failed")

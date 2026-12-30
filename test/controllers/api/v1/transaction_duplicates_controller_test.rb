@@ -235,6 +235,25 @@ class Api::V1::TransactionDuplicatesControllerTest < ActionDispatch::Integration
     assert_response :success
   end
 
+  test "pending_merge carries the user's exclusion to the booking with full write access" do
+    exclude_by_hand(@pending_entry)
+
+    post pending_merge_api_v1_transaction_url(@pending),
+         params: { pending_merge: { posted_entry_id: @posted_entry.id } }, headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert @posted_entry.reload.excluded?
+  end
+
+  test "pending_merge leaves the booking included on a read_write share" do
+    exclude_by_hand(@pending_entry)
+    key = key_for_share("read_write")
+
+    post pending_merge_api_v1_transaction_url(@pending),
+         params: { pending_merge: { posted_entry_id: @posted_entry.id } }, headers: api_headers(key), as: :json
+    assert_response :success
+    assert_not @posted_entry.reload.excluded?
+  end
+
   test "pending_merge is refused on a read_only share" do
     key = key_for_share("read_only", role: "guest")
 
@@ -321,6 +340,11 @@ class Api::V1::TransactionDuplicatesControllerTest < ActionDispatch::Integration
           "confidence" => "medium", "detected_at" => Date.current.to_s, "dismissed" => dismissed
         }
       ))
+    end
+
+    def exclude_by_hand(entry)
+      entry.update!(excluded: true)
+      entry.lock_saved_attributes!
     end
 
     def key_for_share(permission, role: "member")

@@ -115,7 +115,8 @@ class Api::V1::TransactionDuplicatesController < Api::V1::BaseController
 
     def merge_into(posted_entry, record_match: false)
       merged = if record_match
-        @transaction.merge_with_posted_entry!(posted_entry)
+        # Annotate-only members may merge, but excluding the booking takes full write access.
+        @transaction.merge_with_posted_entry!(posted_entry, carry_exclusion: AccountPolicy.new(current_resource_owner, @entry.account).permits?(:write))
       else
         posted_entry.present? && @transaction.merge_with_duplicate!
       end
